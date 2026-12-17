@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import ai
 import backend
@@ -114,7 +114,11 @@ class AIErrorHandlingTests(unittest.TestCase):
 
         with (
             patch.object(ai, "load_dotenv"),
-            patch.object(ai.os, "getenv", side_effect=[True, ai.DEFAULT_MODEL]),
+            patch.object(
+                ai.os,
+                "getenv",
+                side_effect=["test-groq-key", ai.DEFAULT_MODEL],
+            ),
             patch.object(ai, "OpenAI", return_value=client),
             self.assertRaises(AIConnectionError) as error,
         ):
@@ -125,6 +129,46 @@ class AIErrorHandlingTests(unittest.TestCase):
         self.assertEqual(
             error.exception.user_message,
             "Could not reach the AI service; your message is saved. Please retry.",
+        )
+
+    def test_completion_uses_groq_endpoint_model_and_tool_schema(self):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        tool_schema = {"type": "function", "function": {"name": "sample"}}
+
+        with (
+            patch.object(ai, "load_dotenv"),
+            patch.object(
+                ai.os,
+                "getenv",
+                side_effect=["test-groq-key", ai.DEFAULT_MODEL],
+            ) as get_environment_value,
+            patch.object(ai, "OpenAI", return_value=client) as openai_client,
+        ):
+            ai._create_completion(
+                [{"role": "user", "content": "I inspect the lighthouse."}],
+                max_tokens=50,
+                tools=[tool_schema],
+            )
+
+        openai_client.assert_called_once_with(
+            api_key="test-groq-key",
+            base_url="https://api.groq.com/openai/v1",
+            max_retries=0,
+            timeout=15.0,
+        )
+        request = client.chat.completions.create.call_args.kwargs
+        self.assertEqual(request["model"], "openai/gpt-oss-120b")
+        self.assertEqual(request["max_completion_tokens"], 50)
+        self.assertNotIn("max_tokens", request)
+        self.assertEqual(request["tools"], [tool_schema])
+        self.assertEqual(request["tool_choice"], "auto")
+        self.assertEqual(
+            get_environment_value.call_args_list,
+            [
+                call("GROQ_API_KEY"),
+                call("GROQ_MODEL", ai.DEFAULT_MODEL),
+            ],
         )
 
     def test_streamlit_shows_safe_provider_error_and_keeps_user_message(self):

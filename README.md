@@ -1,12 +1,12 @@
 # Project Game Master
 
-Project Game Master is a browser-based host for fictional, text-based tabletop adventures. It uses Gemini for narration, retrieves facts from two original sample documents, and can create a bounded mission scaffold. The Streamlit app is the player interface; FastAPI reuses the backend for local API testing.
+Project Game Master is a browser-based host for fictional, text-based tabletop adventures. It uses Groq for narration, retrieves facts from two original sample documents, and can create a bounded mission scaffold. The Streamlit app is the player interface; FastAPI reuses the backend for local API testing.
 
 ## Requirements
 
 - Python 3.11 or newer
-- A Gemini API key for live AI responses
-- Internet access for Gemini requests
+- A Groq API key for live AI responses
+- Internet access for Groq requests
 
 ## Set up locally
 
@@ -19,11 +19,11 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Open `.env` and replace the `GEMINI_API_KEY` placeholder with your own key. `GEMINI_MODEL` defaults to `gemini-2.5-flash`; change it only if you have a compatible model available. Keep `.env` private: it is ignored by Git. Never put a real key in source files, screenshots, issues, or commits.
+Open `.env` and replace the `GROQ_API_KEY` placeholder with your own key. `GROQ_MODEL` defaults to [`openai/gpt-oss-120b`](https://console.groq.com/docs/model/openai/gpt-oss-120b), a Groq model whose official model page lists tool use. Change it only to a Groq chat model that supports tool use. The project reuses the OpenAI Python client with Groq's compatible endpoint and does not require the Groq SDK. Keep `.env` private: it is ignored by Git. Never put a real key in source files, screenshots, issues, or commits.
 
 To leave the virtual environment, run `deactivate`.
 
-## Check the Gemini connection
+## Check the Groq connection
 
 With the virtual environment active and `.env` configured, run:
 
@@ -64,7 +64,7 @@ $body = @{ message = "I follow the blue lantern toward the lighthouse." } | Conv
 Invoke-RestMethod -Uri "http://127.0.0.1:8000/chat" -Method Post -ContentType "application/json" -Body $body
 ```
 
-`POST /chat` returns a `session_id`, an `answer`, and `tool_used` (which is `null` unless the adventure tool was used). Invalid requests return a validation error. `/health` checks that the API process is responsive; it does not check Gemini availability. FastAPI is for local run and testing here; it is **not** hosted by Streamlit Community Cloud.
+`POST /chat` returns a `session_id`, an `answer`, and `tool_used` (which is `null` unless the adventure tool was used). Invalid requests return a validation error. `/health` checks that the API process is responsive; it does not check Groq availability. FastAPI is for local run and testing here; it is **not** hosted by Streamlit Community Cloud.
 
 ## Run tests
 
@@ -74,7 +74,7 @@ With the virtual environment active:
 python -m unittest discover -s tests -v
 ```
 
-The test suite uses temporary databases and mocked AI responses; it does not require a live Gemini key. The five live/manual AI evaluation cases and their pass/fail fields are in [`tests/test_ai_eval.md`](tests/test_ai_eval.md). Run those separately with a valid test key, and record observed behavior rather than expecting exact generated wording.
+The test suite uses temporary databases and mocked AI responses; it does not require a live Groq key. The five live/manual AI evaluation cases and their pass/fail fields are in [`tests/test_ai_eval.md`](tests/test_ai_eval.md). Run those separately with a valid test key, and record observed behavior rather than expecting exact generated wording.
 
 ## Deploy the Streamlit app
 
@@ -85,11 +85,11 @@ Streamlit Community Cloud hosts the Streamlit interface only. It does not deploy
 3. In **Advanced settings**, choose Python 3.11 or newer and add the following root-level values in the **Secrets** field, replacing the key placeholder there:
 
    ```toml
-   GEMINI_API_KEY = "paste-your-private-key-here"
-   GEMINI_MODEL = "gemini-2.5-flash"
+   GROQ_API_KEY = "paste-your-private-key-here"
+   GROQ_MODEL = "openai/gpt-oss-120b"
    ```
 
-   Configure the real key only in the platform’s private secrets settings. Do not commit it or put it in this README. `app.py` passes these Streamlit secrets to the existing AI configuration; if `GEMINI_API_KEY` is missing, the app shows the existing safe configuration error.
+   Configure the real key only in the platform’s private secrets settings. Do not commit it or put it in this README. `app.py` passes these Streamlit secrets to the existing AI configuration; if `GROQ_API_KEY` is missing, the app shows the existing safe configuration error.
 4. Save and wait for the app to finish starting. Open its assigned URL and try a fictional player action. Confirm that the AI responds and that no credentials or provider details appear in any error.
 5. Record the assigned public URL here after deployment:
 

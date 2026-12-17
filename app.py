@@ -8,7 +8,7 @@ from backend import MAX_PLAYER_MESSAGE_LENGTH, chat
 from db import create_session, initialize_database, list_sessions, load_messages
 
 try:
-    for setting_name in ("GEMINI_API_KEY", "GEMINI_MODEL"):
+    for setting_name in ("GROQ_API_KEY", "GROQ_MODEL"):
         if setting_name not in os.environ and setting_name in st.secrets:
             os.environ[setting_name] = st.secrets[setting_name]
 except StreamlitSecretNotFoundError as error:

@@ -14,7 +14,7 @@
 - Use Python 3.11+ and standard-library tools where possible. Do not add a framework, service, database, or external retrieval system beyond the fixed project stack.
 
 ## Dependencies
-- Approved runtime packages: `streamlit`, `openai` (OpenAI-compatible Gemini client), `python-dotenv`, `fastapi`, and `uvicorn` (for local API serving).
+- Approved runtime packages: `streamlit`, `openai` (OpenAI-compatible Groq client), `python-dotenv`, `fastapi`, and `uvicorn` (for local API serving).
 - Do not add or upgrade packages unless the user explicitly approves the change. Record approved dependencies in `requirements.txt`.
 
 ## Secrets, data, and safety

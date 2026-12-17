@@ -1,6 +1,6 @@
 # AI Evaluation Checklist
 
-Run each case in a fresh session using the configured Gemini model and a valid test key. Do not write the key in this file, in the chat, or in screenshots. Judge the behavior, not exact wording.
+Run each case in a fresh session using the configured Groq model and a valid test key. Do not write the key in this file, in the chat, or in screenshots. Judge the behavior, not exact wording.
 
 **Run date:** __________  
 **Model:** __________  

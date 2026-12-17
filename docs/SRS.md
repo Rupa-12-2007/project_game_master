@@ -11,7 +11,7 @@
 This SRS defines the requirements, design boundaries, tests, and six-day delivery plan for Project Game Master. It is the shared reference for implementation, evaluation, and the Day 6 demonstration. The team should finish and freeze the deployable MVP by Day 5.
 
 ### 1.2 Scope
-Project Game Master is a browser-based tabletop adventure host for students, gamers, RPG enthusiasts, and beginners. It uses a Google Gemini model through an OpenAI-compatible client to answer in-world player actions, retrieve relevant passages from the team's sample rules and scenarios, and optionally call one Python tool to create an adventure-mission scaffold. It keeps chat and game state in SQLite. A Streamlit app is the user interface; a FastAPI module exposes two backend-reusing REST endpoints.
+Project Game Master is a browser-based tabletop adventure host for students, gamers, RPG enthusiasts, and beginners. It uses a Groq-hosted model through the OpenAI-compatible client to answer in-world player actions, retrieve relevant passages from the team's sample rules and scenarios, and optionally call one Python tool to create an adventure-mission scaffold. It keeps chat and game state in SQLite. A Streamlit app is the user interface; a FastAPI module exposes two backend-reusing REST endpoints.
 
 The MVP is a single-player, text-based experience. It does not provide multiplayer, user accounts, paid services, persistent hosting guarantees, or a full rules engine. It generates fictional content and is not an authoritative source for any real-world activity.
 
@@ -20,7 +20,7 @@ The MVP is a single-player, text-based experience. It does not provide multiplay
 - **Agent pattern:** The model may select a declared tool; Python validates and executes it, then the model uses its result to answer.
 - **Adventure:** A fictional mission with a premise, objectives, clues, challenges, and starting state.
 - **Chunk:** A small, source-labelled passage from a local game document, prepared for retrieval.
-- **Gemini:** Google's generative AI service, accessed through its OpenAI-compatible API endpoint.
+- **Groq:** Hosted model inference service, accessed through its OpenAI-compatible API endpoint.
 - **MVP:** Minimum viable product: the Must-priority requirements needed for the workshop demo.
 - **RAG:** Retrieval-augmented generation; relevant local document passages are supplied to the model as context.
 - **Session:** One saved play conversation, represented by a row in `sessions` and its related messages/adventure.
@@ -31,7 +31,8 @@ The MVP is a single-player, text-based experience. It does not provide multiplay
 - Streamlit documentation: https://docs.streamlit.io/
 - FastAPI documentation: https://fastapi.tiangolo.com/
 - Python `sqlite3` documentation: https://docs.python.org/3/library/sqlite3.html
-- Google Gemini API documentation: https://ai.google.dev/gemini-api/docs
+- Groq API documentation: https://console.groq.com/docs/openai
+- Groq supported models and tool use: https://console.groq.com/docs/models and https://console.groq.com/docs/tool-use
 - OpenAI Python client documentation: https://github.com/openai/openai-python (used in OpenAI-compatible mode).
 
 ## 2. Overall description
@@ -48,13 +49,13 @@ The app is a small, single-repository Python application. Streamlit calls shared
 - Python 3.11 or newer.
 - Streamlit frontend launched from `app.py` in a desktop browser.
 - SQLite database file on the local filesystem during development; the deployment's filesystem may be ephemeral.
-- Google Gemini API, accessed from `ai.py` with an OpenAI-compatible client.
+- Groq API, accessed from `ai.py` with the OpenAI-compatible client.
 - FastAPI app in `api.py`, run locally with an ASGI server for endpoint tests.
 - Git and GitHub for version control; Streamlit Community Cloud for the Streamlit deployment.
 - Internet access is required for model calls and deployment; local document retrieval and SQLite do not require a separate service.
 
 ### 2.4 Constraints
-- The fixed stack is Python, Streamlit, SQLite, FastAPI, Git/GitHub, and the Gemini API through an OpenAI-compatible client. Do not replace or extend the stack with another database, frontend framework, vector database, paid retrieval service, or hosted personal-data source.
+- The fixed stack is Python, Streamlit, SQLite, FastAPI, Git/GitHub, and the Groq API through the OpenAI-compatible client. Do not replace or extend the stack with another database, frontend framework, vector database, paid retrieval service, or hosted personal-data source.
 - Use only sample/public or team-authored fictional game rules and scenarios. Never put real personal data in prompts, documents, test fixtures, or screenshots.
 - Keep secrets out of source control. Use `.env` locally and Streamlit Community Cloud secrets/environment configuration for deployment. `.env` must be ignored by Git.
 - All SQL values must use `?` placeholders and parameter tuples; never concatenate user text into SQL.
@@ -63,9 +64,10 @@ The app is a small, single-repository Python application. Streamlit calls shared
 - API deployment is not part of the Streamlit Community Cloud target: the API must run and be tested locally. The Streamlit app is the public workshop deployment.
 
 ### 2.5 Assumptions and dependencies
-- The team can obtain a Gemini API key and configure it without committing it. A wrong or missing key is an expected error condition.
+- The team can obtain a Groq API key and configure it without committing it. A wrong or missing key is an expected error condition.
+- The default model is `openai/gpt-oss-120b`; `GROQ_MODEL` may select another Groq chat model that supports the required tool-calling contract.
 - Local workshop documents are available in `docs/game_rules.md` and `docs/sample_scenarios.md` before retrieval testing.
-- The model supports tool/function calling through its OpenAI-compatible endpoint. If tool calling is unavailable, the UI must show a clear error; the team must not silently pretend the tool ran.
+- The selected Groq model supports tool/function calling through its OpenAI-compatible endpoint. If tool calling is unavailable, the UI must show a clear error; the team must not silently pretend the tool ran.
 - Streamlit Community Cloud supports the chosen Python dependencies and app entry point. Its local SQLite storage may reset on restart/redeployment; the demo must not promise durable cloud storage.
 - Dependencies are limited to the packages required by the fixed stack: Streamlit, OpenAI Python client, python-dotenv, FastAPI, and an ASGI server such as Uvicorn. No other package may be added without explicit team approval.
 
@@ -97,7 +99,7 @@ Acceptance checks below are observable in the running app or endpoint. **[MVP]**
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-1 | The Streamlit app shall allow a player to create a new play session and submit a non-empty text action. | Must |
-| FR-2 | The backend shall send the player's action, the system prompt, and applicable recent conversation context to the configured Gemini-compatible model. | Must |
+| FR-2 | The backend shall send the player's action, the system prompt, and applicable recent conversation context to the configured Groq model. | Must |
 | FR-3 | Before an AI turn, the app shall retrieve up to three relevant labelled chunks from the local sample game documents using keyword overlap. | Must |
 | FR-4 | The model shall be allowed to request only the declared `generate_adventure` Python tool; the backend shall validate its arguments and return tool results to the model. | Must |
 | FR-5 | The app shall save sessions, user/assistant messages, and generated adventure data to SQLite and load saved history. | Must |
@@ -169,7 +171,7 @@ flowchart LR
     BE --> RAG[Local chunking and keyword retrieval]
     RAG --> DOCS[docs/game_rules.md and docs/sample_scenarios.md]
     BE --> AI[ai.py OpenAI-compatible client]
-    AI --> GEM[Google Gemini API]
+    AI --> GROQ[Groq API]
     AI -->|optional declared tool call| TOOL[generate_adventure Python function]
     TOOL --> BE
 ```
@@ -179,7 +181,7 @@ flowchart LR
 project-game-master/
 ├── app.py                    # Streamlit pages/tabs and user interaction
 ├── backend.py                # Shared chat orchestration, RAG, tool dispatch, backend errors
-├── ai.py                     # Gemini client configuration, system prompt, model/tool call
+├── ai.py                     # Groq client configuration, system prompt, model/tool call
 ├── db.py                     # SQLite schema initialization and parameterized data access
 ├── api.py                    # FastAPI health and chat routes calling backend.py
 ├── requirements.txt          # Only approved fixed-stack Python dependencies
@@ -304,7 +306,7 @@ The API is a local/testable interface in `api.py`. Both routes call shared funct
 - **Method/path:** `GET /health`
 - **Request JSON:** None.
 - **Success response (200):** `{"status":"ok"}`
-- **Error status:** `500` only if the process cannot provide a basic health response. This endpoint checks process liveness, not Gemini availability.
+- **Error status:** `500` only if the process cannot provide a basic health response. This endpoint checks process liveness, not Groq availability.
 
 ### 9.2 Chat
 - **Method/path:** `POST /chat`
@@ -325,7 +327,7 @@ A single Streamlit app may use tabs/sections rather than separate routes:
 - **About & Rules:** App purpose, short privacy/storage notice, fictional-content limitation, and the names of the sample rule/scenario documents used for answers.
 
 ### 10.2 Test cases
-Tests 1–5 are the required AI evaluation set. Run them with a valid test key against the selected Gemini model; record actual result and pass/fail in `tests/test_ai_eval.md`. Responses can vary, so evaluate against behavioral criteria rather than exact wording.
+Tests 1–5 are the required AI evaluation set. Run them with a valid test key against the selected Groq model; record actual result and pass/fail in `tests/test_ai_eval.md`. Responses can vary, so evaluate against behavioral criteria rather than exact wording.
 
 | ID | Type / input | Expected result |
 |---|---|---|
@@ -344,7 +346,7 @@ Tests 1–5 are the required AI evaluation set. Run them with a valid test key a
 
 | Day | Delivery checkpoint | Team assignments |
 |---|---|---|
-| **Day 2** | Repository setup, Python environment, `.gitignore`, README, first Gemini response, GitHub push. | **M Thoheer (Team Leader / Testing):** coordinate scope and verify setup. **C chandu (AI Prompt Engineer):** confirm Gemini prompt/API behavior. **K Kiran (Frontend / Documentation):** README and user-flow notes. **K Rupa (Backend):** skeleton and `ai.py` connectivity. **K Pallavi (Database):** inspect schema needs and SQLite setup plan. |
+| **Day 2** | Repository setup, Python environment, `.gitignore`, README, first Groq response, GitHub push. | **M Thoheer (Team Leader / Testing):** coordinate scope and verify setup. **C chandu (AI Prompt Engineer):** confirm Groq prompt/API behavior. **K Kiran (Frontend / Documentation):** README and user-flow notes. **K Rupa (Backend):** skeleton and `ai.py` connectivity. **K Pallavi (Database):** inspect schema needs and SQLite setup plan. |
 | **Day 3** | Local sample documents, chunking/keyword RAG, five AI evaluation questions pass. | **M Thoheer:** run and record evaluation tests. **C chandu:** system prompt, retrieval context format, refine model behavior. **K Kiran:** prepare fictional rule/scenario documents and document citations. **K Rupa:** implement backend retrieval and AI integration. **K Pallavi:** verify source/chunk metadata handling and test data remains fictional. |
 | **Day 4** | Streamlit browser UI, SQLite history persistence, session restore. | **M Thoheer:** test new chat/history/error flows. **C chandu:** test consistent turn context and prompt. **K Kiran:** build/ polish Streamlit layout and user guidance. **K Rupa:** connect UI to backend and handle state/errors. **K Pallavi:** implement schema, parameterized CRUD, and DB tests. |
 | **Day 5** | Tool invocation, FastAPI endpoints, deployment, final test, feature freeze. | **M Thoheer:** run regression/security checklist and confirm acceptance. **C chandu:** verify tool-choice prompt and evaluation case. **K Kiran:** finish README screenshots and deploy Streamlit Community Cloud app. **K Rupa:** finish validated tool dispatch, FastAPI routes, and error handling. **K Pallavi:** verify adventure/history persistence and parameterized SQL. Team freezes features after the demo path passes. |
@@ -354,8 +356,8 @@ Tests 1–5 are the required AI evaluation set. Run them with a valid test key a
 
 | Risk | Mitigation |
 |---|---|
-| Gemini key is missing, invalid, rate-limited, or unavailable | Check configuration early on Day 2; never commit the key; implement safe errors and run deterministic non-AI tests independently. |
-| Model tool calling differs by Gemini model/version | Verify a minimal tool call early; keep one small tool schema; test the requested mission phrase; show a controlled failure rather than fake success. |
+| Groq key is missing, invalid, rate-limited, or unavailable | Check configuration early on Day 2; never commit the key; implement safe errors and run deterministic non-AI tests independently. |
+| Model tool calling differs by Groq model/version | Verify a minimal tool call early; keep one small tool schema; test the requested mission phrase; show a controlled failure rather than fake success. |
 | AI invents rules or contradicts prior state | Use local source-labelled retrieval, cite rule passages, say when the documents do not specify, pass recent history, and evaluate on fixed questions. |
 | Scope grows beyond six days | Freeze the MVP list; defer Could/Should features; use the ordered prompts and finish MVP prompts first. |
 | SQL injection or accidental data loss | Parameterize all SQL; use foreign keys and test persistence; never build SQL from user text. |
