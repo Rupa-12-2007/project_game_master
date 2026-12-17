@@ -5,14 +5,21 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, StrictInt, StrictStr
 
 from ai import AIConnectionError
-from backend import SessionNotFoundError, chat_for_api
+from backend import (
+    MAX_PLAYER_MESSAGE_LENGTH,
+    SessionNotFoundError,
+    chat_for_api,
+)
 
 
 AI_UNAVAILABLE_DETAIL = "AI service is unavailable; retry shortly."
 
 
 class ChatRequest(BaseModel):
-    message: StrictStr = Field(min_length=1, max_length=2000)
+    message: StrictStr = Field(
+        min_length=1,
+        max_length=MAX_PLAYER_MESSAGE_LENGTH,
+    )
     session_id: StrictInt | None = Field(default=None, ge=1)
 
 

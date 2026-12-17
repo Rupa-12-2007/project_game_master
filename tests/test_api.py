@@ -218,10 +218,43 @@ class ApiRouteTests(unittest.TestCase):
             {},
         )
 
-        for payload in invalid_requests:
-            with self.subTest(payload=payload):
-                response = self.client.post("/chat", json=payload)
-                self.assertEqual(response.status_code, 422)
+        with patch.object(backend, "get_ai_response_with_tool") as ai_request:
+            for payload in invalid_requests:
+                with self.subTest(payload=payload):
+                    response = self.client.post("/chat", json=payload)
+                    self.assertEqual(response.status_code, 422)
+
+        ai_request.assert_not_called()
+        connection = db.get_connection(self.database_path)
+        try:
+            session_count = connection.execute(
+                "SELECT COUNT(*) FROM sessions"
+            ).fetchone()[0]
+            message_count = connection.execute(
+                "SELECT COUNT(*) FROM messages"
+            ).fetchone()[0]
+        finally:
+            connection.close()
+        self.assertEqual(session_count, 0)
+        self.assertEqual(message_count, 0)
+
+    def test_message_at_maximum_length_is_accepted(self):
+        with patch.object(
+            backend,
+            "get_ai_response_with_tool",
+            return_value=AIResponse(content="The lantern glows."),
+        ):
+            response = self.client.post(
+                "/chat",
+                json={"message": "x" * 2000},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        messages = db.load_messages(
+            response.json()["session_id"],
+            self.database_path,
+        )
+        self.assertEqual(len(messages[0]["content"]), 2000)
 
     def test_ai_failure_returns_safe_service_unavailable_response(self):
         with patch.object(

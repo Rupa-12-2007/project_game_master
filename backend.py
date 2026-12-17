@@ -21,6 +21,7 @@ from db import (
 
 ALLOWED_GENRES = ("fantasy", "mystery", "science_fiction")
 ALLOWED_DIFFICULTIES = ("easy", "normal", "challenging")
+MAX_PLAYER_MESSAGE_LENGTH = 2000
 MISSION_FAILURE_MESSAGE = "Mission could not be generated. Please try again."
 logger = logging.getLogger(__name__)
 
@@ -218,6 +219,10 @@ class SessionNotFoundError(LookupError):
 def _validate_player_message(message: str) -> str:
     if not isinstance(message, str) or not message.strip():
         raise ValueError("Enter a message before sending.")
+    if len(message) > MAX_PLAYER_MESSAGE_LENGTH:
+        raise ValueError(
+            f"Messages must be {MAX_PLAYER_MESSAGE_LENGTH} characters or fewer."
+        )
     return message.strip()
 
 

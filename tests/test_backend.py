@@ -206,6 +206,116 @@ class AIErrorHandlingTests(unittest.TestCase):
                 [("user", "I inspect the lighthouse.")],
             )
 
+    def test_streamlit_history_resumes_the_selected_session(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "ui_history.db"
+            original_initialize = db.initialize_database
+            original_create = db.create_session
+            original_list = db.list_sessions
+            original_load = db.load_messages
+            original_save = db.save_message
+
+            with (
+                patch.object(
+                    db,
+                    "initialize_database",
+                    side_effect=lambda *args, **kwargs: original_initialize(
+                        database_path
+                    ),
+                ),
+                patch.object(
+                    db,
+                    "create_session",
+                    side_effect=lambda title="New adventure", *args, **kwargs: (
+                        original_create(title, database_path)
+                    ),
+                ),
+                patch.object(
+                    db,
+                    "list_sessions",
+                    side_effect=lambda *args, **kwargs: original_list(database_path),
+                ),
+                patch.object(
+                    db,
+                    "load_messages",
+                    side_effect=lambda session_id, *args, **kwargs: original_load(
+                        session_id,
+                        database_path,
+                    ),
+                ),
+                patch.object(
+                    backend,
+                    "save_message",
+                    side_effect=lambda session_id, role, content: original_save(
+                        session_id,
+                        role,
+                        content,
+                        database_path,
+                    ),
+                ),
+                patch.object(
+                    backend,
+                    "get_ai_response_with_tool",
+                    return_value=AIResponse(
+                        content="You reach Greywake Lighthouse."
+                    ),
+                ),
+            ):
+                app_path = Path(__file__).parent.parent / "app.py"
+                app_test = AppTest.from_file(str(app_path)).run()
+                app_test.text_input[0].set_value(
+                    "I follow the lantern to Greywake Lighthouse."
+                )
+                next(
+                    button
+                    for button in app_test.button
+                    if button.label == "Send"
+                ).click()
+                app_test.run()
+                first_session_id = app_test.session_state["current_session_id"]
+
+                next(
+                    button
+                    for button in app_test.button
+                    if button.label == "Start a new session"
+                ).click()
+                app_test.run()
+                second_session_id = app_test.session_state["current_session_id"]
+
+                self.assertNotEqual(first_session_id, second_session_id)
+                history_selectbox = next(
+                    selectbox
+                    for selectbox in app_test.selectbox
+                    if selectbox.label == "Saved sessions"
+                )
+                history_selectbox.set_value(first_session_id)
+                app_test.run()
+                next(
+                    button
+                    for button in app_test.button
+                    if button.label == "Resume this session"
+                ).click()
+                app_test.run()
+
+            self.assertFalse(app_test.exception)
+            self.assertEqual(
+                app_test.session_state["current_session_id"],
+                first_session_id,
+            )
+            self.assertTrue(
+                any(
+                    "I follow the lantern to Greywake Lighthouse."
+                    in str(element.value)
+                    for element in app_test.markdown
+                )
+            )
+            self.assertTrue(
+                any(
+                    "You reach Greywake Lighthouse." in str(element.value)
+                    for element in app_test.markdown
+                )
+            )
+
 
 class AdventureToolFlowTests(unittest.TestCase):
     def setUp(self):
@@ -463,6 +573,62 @@ class AdventureToolFlowTests(unittest.TestCase):
         finally:
             connection.close()
         self.assertEqual(count, 0)
+
+
+class ReleaseAcceptanceTests(unittest.TestCase):
+    def test_message_length_is_enforced_by_shared_backend(self):
+        with self.assertRaises(ValueError):
+            backend._validate_player_message("x" * 2001)
+        self.assertEqual(
+            backend._validate_player_message("x" * 2000),
+            "x" * 2000,
+        )
+
+    def test_database_session_and_messages_survive_reopening(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "lifecycle.db"
+            db.initialize_database(database_path)
+            session_id = db.create_session(database_path=database_path)
+            db.save_message(
+                session_id,
+                "user",
+                "I inspect the lighthouse.",
+                database_path,
+            )
+            db.save_message(
+                session_id,
+                "assistant",
+                "You find a brass disc.",
+                database_path,
+            )
+
+            connection = db.get_connection(database_path)
+            try:
+                self.assertEqual(
+                    connection.execute("PRAGMA foreign_keys").fetchone()[0],
+                    1,
+                )
+            finally:
+                connection.close()
+
+            messages = db.load_messages(session_id, database_path)
+            self.assertEqual(
+                [(message["role"], message["content"]) for message in messages],
+                [
+                    ("user", "I inspect the lighthouse."),
+                    ("assistant", "You find a brass disc."),
+                ],
+            )
+
+    def test_no_match_retrieval_adds_no_evidence_and_instructs_caution(self):
+        query = "xylophonic antimatter"
+
+        self.assertEqual(backend.retrieve_relevant_chunks(query), [])
+        prompt = backend._build_ai_message(query, [])
+
+        self.assertIn("No relevant passage was found", prompt)
+        self.assertIn("say the documents do not specify it", prompt)
+        self.assertNotIn("[Source:", prompt)
 
 
 if __name__ == "__main__":

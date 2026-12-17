@@ -4,7 +4,7 @@ import sqlite3
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 from ai import AIConnectionError
-from backend import chat
+from backend import MAX_PLAYER_MESSAGE_LENGTH, chat
 from db import create_session, initialize_database, list_sessions, load_messages
 
 try:
@@ -109,6 +109,7 @@ with play_tab:
         player_message = st.text_input(
             "Your message",
             placeholder="What would you like to do in the adventure?",
+            max_chars=MAX_PLAYER_MESSAGE_LENGTH,
         )
         send_message = st.form_submit_button("Send")
 
